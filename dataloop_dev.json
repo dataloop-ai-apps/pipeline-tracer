@@ -1,0 +1,37 @@
+{
+  "name": "pipeline-tracer-dev",
+  "displayName": "Pipeline Tracer (dev)",
+  "version": "0.1.0",
+  "scope": "project",
+  "description": "Pipeline Tracer served from the developer's machine.",
+  "components": {
+    "panels": [
+      {
+        "name": "tracer",
+        "supportedSlots": [
+          {
+            "type": "route",
+            "configuration": {
+              "route": {
+                "name": "Pipeline Tracer",
+                "path": "tracer",
+                "src": "index.html",
+                "crumbConfig": true,
+                "sidePanelConfig": {
+                  "icon": "icon-dl-pipeline",
+                  "orderId": 8,
+                  "requiredResources": [
+                    "project"
+                  ]
+                }
+              }
+            }
+          }
+        ],
+        "conditions": {
+          "resources": []
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pipeline Tracer</title>
+<script src="dlAppLib.js"></script>
+<style>
+  :root {
+    --dl-color-bg: #ffffff;
+    --dl-color-fill: #ebf4fb;
+    --dl-color-fill-third: #f4f4f4;
+    --dl-color-separator: #c5c5c5;
+    --dl-color-darker: #333333;
+    --dl-color-medium: #616161;
+    --dl-color-secondary: #0076ce;
+    --dl-color-hover: #0062ab;
+    --ok: #1f9d55; --err: #d64545;
+  }
+  :root[data-theme="dark"] {
+    --dl-color-bg: #30363d;
+    --dl-color-fill: #ffffff1e;
+    --dl-color-fill-third: #9e9e9e1a;
+    --dl-color-separator: #ffffff26;
+    --dl-color-darker: #ffffffcc;
+    --dl-color-medium: #ffffff99;
+    --dl-color-secondary: #7c8cff;
+    --dl-color-hover: #aeb9ff;
+    --ok: #3fbf7a; --err: #ff6b6b;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { font: 400 14px/1.5 'Roboto', 'Segoe UI', system-ui, sans-serif; background: var(--dl-color-bg); color: var(--dl-color-darker); padding: 24px 16px; }
+  main { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  header { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+  h1 { font-size: 18px; font-weight: 500; }
+  p.hint { color: var(--dl-color-medium); font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-weight: 500; font-size: 12px; color: var(--dl-color-medium); padding: 6px 8px; border-bottom: 1px solid var(--dl-color-separator); }
+  td { padding: 10px 8px; border-bottom: 1px solid var(--dl-color-separator); vertical-align: middle; }
+  td.num { font-variant-numeric: tabular-nums; color: var(--dl-color-medium); }
+  .name { font-weight: 500; }
+  .sub { font-size: 12px; color: var(--dl-color-medium); }
+  .err { font-size: 12px; color: var(--err); }
+  .live { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); margin-right: 6px; }
+  .switch { position: relative; width: 36px; height: 20px; border-radius: 10px; border: 0; background: var(--dl-color-separator); cursor: pointer; transition: background .15s; }
+  .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left .15s; }
+  .switch.on { background: var(--dl-color-secondary); }
+  .switch.on::after { left: 18px; }
+  .switch:disabled { opacity: .5; cursor: default; }
+  .warn { color: var(--err); font-size: 13px; }
+  .empty { color: var(--dl-color-medium); text-align: center; padding: 32px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Pipeline Tracer</h1>
+  </header>
+  <p class="hint">Follow every pipeline run live in LangSmith. Switch tracing on and each new run appears as one trace, with every node and execution as a step: inputs, outputs, logs and timings. Tracing starts with the next run, and switching it off closes any open traces.</p>
+  <p class="warn" id="stalled" hidden>The tracer is behind: its last full poll finished more than 5 minutes ago. Check the service logs if this does not clear.</p>
+  <table>
+    <thead><tr><th>Pipeline</th><th title="Pipeline runs being traced right now">Running</th><th title="Runs written to LangSmith since tracing was switched on">Traced</th><th title="When the most recent traced run finished">Last trace</th><th>Trace</th></tr></thead>
+    <tbody id="rows"><tr><td colspan="5" class="empty">Loading…</td></tr></tbody>
+  </table>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+// panel is served at <proxy>/tracer/, the API at <proxy>/api/ on the same server
+const API = new URL(".", location.href).pathname.replace(/tracer\/?$/, "") + "api/";
+const api = (path, init) => fetch(API + path, init).then(r => r.ok ? r.json() : Promise.reject(new Error(r.statusText)));
+const applyTheme = theme => document.documentElement.setAttribute("data-theme", theme === "dark" ? "dark" : "light");
+let pipelines = null;
+
+const escape = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+function ago(time) {
+  const seconds = Math.max(0, (Date.now() - new Date(time)) / 1000);
+  if (seconds < 60) return "just now";
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)} h ago`;
+  return `${Math.floor(seconds / 86400)} d ago`;
+}
+
+async function refresh() {
+  const state = await api("pipelines");
+  pipelines = state.pipelines;
+  $("stalled").hidden = !state.stalled;
+  render();
+}
+
+function render() {
+  $("rows").innerHTML = pipelines.length ? pipelines.map(p => `
+    <tr>
+      <td><div class="name">${p.tracked && !p.error ? '<span class="live"></span>' : ""}${escape(p.name)}</div>
+          <div class="sub">${escape(p.status || "")}</div>
+          ${p.error ? `<div class="err">${escape(p.error)}</div>` : ""}</td>
+      <td class="num">${p.tracked ? p.open : "–"}</td>
+      <td class="num">${p.tracked ? p.traced.toLocaleString() : "–"}</td>
+      <td class="num" title="${p.last ? new Date(p.last).toLocaleString() : ""}">${p.tracked && p.last ? ago(p.last) : "–"}</td>
+      <td><button class="switch ${p.tracked ? "on" : ""}" data-id="${p.id}" data-on="${p.tracked}" aria-label="Trace ${escape(p.name)}"></button></td>
+    </tr>`).join("") : '<tr><td colspan="5" class="empty">This project has no pipelines.</td></tr>';
+}
+
+$("rows").addEventListener("click", async e => {
+  const button = e.target.closest(".switch");
+  if (!button) return;
+  button.disabled = true;
+  await api(`pipelines/${button.dataset.id}/track`, { method: button.dataset.on === "true" ? "DELETE" : "POST" });
+  await refresh();
+});
+
+function start() {
+  refresh();
+  setInterval(refresh, 5000);
+}
+
+if (window.self !== window.top) {
+  // inside the console: complete the jssdk handshake (vendored @dataloop-ai/jssdk build) and follow the console theme
+  window.dl.init();
+  window.dl.on("ready", async () => {
+    applyTheme((await window.dl.settings.get()).theme);
+    start();
+  });
+  window.dl.on("theme", applyTheme);
+} else {
+  const dark = matchMedia("(prefers-color-scheme: dark)");
+  applyTheme(dark.matches ? "dark" : "light");
+  start();
+}
+</script>
+</body>
+</html>

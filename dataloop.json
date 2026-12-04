@@ -1,0 +1,119 @@
+{
+  "displayName": "Pipeline Tracer",
+  "name": "pipeline-tracer",
+  "description": "Pipeline Tracer follows the pipelines you select and sends every run to LangSmith as one trace, with its nodes, executions, inputs, outputs, logs and timings. Requires a LangSmith API key. A workspace outside the US region, such as EU or self-hosted, also needs the LangSmith endpoint integration.",
+  "scope": "project",
+  "version": "0.1.0",
+  "attributes": {
+    "Provider": "Dataloop",
+    "Category": "Application",
+    "Deployed By": "Dataloop",
+    "License": "Apache 2.0",
+    "Application Type": [
+      "Other"
+    ],
+    "Hub": [
+      "DDOE"
+    ]
+  },
+  "codebase": {
+    "type": "git",
+    "gitUrl": "https://github.com/dataloop-ai-apps/pipeline-tracer",
+    "gitTag": "0.1.0"
+  },
+  "components": {
+    "panels": [
+      {
+        "name": "tracer",
+        "supportedSlots": [
+          {
+            "type": "route",
+            "configuration": {
+              "route": {
+                "name": "Pipeline Tracer",
+                "path": "tracer",
+                "src": "tracer/index.html",
+                "crumbConfig": true,
+                "sidePanelConfig": {
+                  "icon": "icon-dl-pipeline",
+                  "orderId": 8,
+                  "requiredResources": [
+                    "project"
+                  ]
+                }
+              }
+            }
+          }
+        ],
+        "conditions": {
+          "resources": []
+        }
+      }
+    ],
+    "modules": [
+      {
+        "name": "tracer-module",
+        "entryPoint": "main.py",
+        "className": "Runner",
+        "initInputs": [],
+        "integrations": [
+          "langsmithApiKey",
+          "langsmithEndpoint"
+        ],
+        "config": {
+          "isCustomServer": true
+        },
+        "functions": [
+          {
+            "name": "run",
+            "input": [],
+            "output": []
+          }
+        ]
+      }
+    ],
+    "services": [
+      {
+        "name": "tracer-service",
+        "moduleName": "tracer-module",
+        "panelNames": [
+          "tracer"
+        ],
+        "runtime": {
+          "podType": "regular-s",
+          "runnerImage": "gcr.io/viewo-g/piper/agent/cpu/pipeline-tracer:0.0.1",
+          "numReplicas": 1,
+          "concurrency": 10,
+          "autoscaler": {
+            "type": "rabbitmq",
+            "minReplicas": 1,
+            "maxReplicas": 1,
+            "queueLength": 10
+          },
+          "preemptible": false
+        },
+        "executionTimeout": 3600,
+        "maxAttempts": 3
+      }
+    ],
+    "integrations": [
+      {
+        "to": "LangSmith",
+        "key": "langsmithApiKey",
+        "env": "LANGSMITH_API_KEY",
+        "type": "key_value",
+        "description": "API key of the LangSmith workspace the traces are written to",
+        "displayName": "LangSmith API key"
+      },
+      {
+        "to": "LangSmith",
+        "key": "langsmithEndpoint",
+        "env": "LANGSMITH_ENDPOINT",
+        "type": "key_value",
+        "optional": true,
+        "description": "LangSmith API URL of the workspace region, for example https://eu.api.smith.langchain.com. Optional, the default is the US region https://api.smith.langchain.com",
+        "displayName": "LangSmith endpoint"
+      }
+    ]
+  }
+}
