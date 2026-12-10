@@ -2,7 +2,7 @@
   "displayName": "Pipeline Tracer",
   "name": "pipeline-tracer",
   "description": "Pipeline Tracer follows the pipelines you select and sends every run to LangSmith as one trace, with its nodes, executions, inputs, outputs, logs and timings. Requires a LangSmith API key. A workspace outside the US region, such as EU or self-hosted, also needs the LangSmith endpoint integration.",
-  "scope": "project",
+  "scope": "public",
   "version": "0.1.0",
   "attributes": {
     "Provider": "Dataloop",
